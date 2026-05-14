@@ -432,11 +432,11 @@ exports.updateProject = async (req, res) => {
             });
         }
 
-        // Don't allow updates to approved/completed projects
-        if (project.status === 'approved' || project.status === 'completed') {
+        // Don't allow updates to approved projects (students can edit pending/rejected)
+        if (req.user.role === 'student' && project.approvalStatus === 'approved') {
             return res.status(400).json({
                 success: false,
-                message: 'Cannot update approved or completed projects'
+                message: 'Cannot update approved projects'
             });
         }
 
@@ -587,7 +587,7 @@ exports.approveProject = async (req, res) => {
         }
         
         project.approvalStatus = 'approved';
-        
+
         // Add approval to approvals array
         project.approvals = project.approvals || [];
         project.approvals.push({
@@ -595,9 +595,22 @@ exports.approveProject = async (req, res) => {
             approverRole: req.user.role,
             status: 'approved',
             date: new Date(),
-            comments: 'Project approved'
+            comments: req.body.comments || 'Project approved'
         });
-        
+
+        // Handle budget approval if provided
+        if (req.body.budgetApproved !== undefined && project.budget && project.budget.totalRequested > 0) {
+            const approvedAmount = Math.min(parseFloat(req.body.budgetApproved) || 0, project.budget.totalRequested);
+            project.budget.totalApproved = approvedAmount;
+            // Update category-level approved amounts proportionally
+            if (project.budget.categories && project.budget.categories.length > 0) {
+                const ratio = project.budget.totalRequested > 0 ? approvedAmount / project.budget.totalRequested : 0;
+                project.budget.categories.forEach(cat => {
+                    cat.approved = Math.round(cat.requested * ratio);
+                });
+            }
+        }
+
         await project.save();
         
         await project.populate('teamMembers.user', 'name email usn');

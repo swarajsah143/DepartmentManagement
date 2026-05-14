@@ -113,7 +113,7 @@ exports.addInternship = async (req, res) => {
             position,
             startDate,
             endDate: endDate || null,
-            currentlyWorking: currentlyWorking || false,
+            currentlyWorking: currentlyWorking === true || currentlyWorking === 'true' || currentlyWorking === 'on',
             location,
             description,
             skills,
@@ -160,6 +160,7 @@ exports.addInternship = async (req, res) => {
             data: internship
         });
     } catch (error) {
+        console.error('Error adding internship:', error);
         res.status(500).json({
             success: false,
             message: error.message

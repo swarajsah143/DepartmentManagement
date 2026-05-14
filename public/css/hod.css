@@ -2448,3 +2448,586 @@ body {
         padding: 20px;
     }
 }
+
+/* ========== HOD Project Cards (hp-*) ========== */
+#projectsList.data-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 1.25rem;
+}
+
+.hp-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1.35rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    transition: box-shadow 0.25s, transform 0.25s;
+}
+
+.hp-card:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09);
+    transform: translateY(-2px);
+}
+
+.hp-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.hp-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.hp-badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.hp-type-personal { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.hp-type-mini { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.hp-type-major { background: #fdf2f8; color: #be185d; border: 1px solid #fbcfe8; }
+.hp-status-approved { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+.hp-status-pending-approval { background: #fffbeb; color: #a16207; border: 1px solid #fde68a; }
+.hp-status-rejected { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+.hp-view-btn {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+}
+
+.hp-view-btn:hover {
+    background: #667eea;
+    color: #fff;
+    border-color: #667eea;
+}
+
+.hp-card-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 0;
+    line-height: 1.35;
+}
+
+.hp-card-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+}
+
+.hp-card-field {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: #475569;
+}
+
+.hp-card-field i {
+    color: #94a3b8;
+    width: 14px;
+    text-align: center;
+    font-size: 0.8rem;
+}
+
+.hp-card-field small {
+    color: #94a3b8;
+}
+
+.hp-card-desc {
+    font-size: 0.88rem;
+    color: #64748b;
+    line-height: 1.5;
+    margin: 0;
+}
+
+.hp-card-techs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.hp-tech-tag {
+    background: #eef2ff;
+    color: #4338ca;
+    padding: 0.2rem 0.6rem;
+    border-radius: 5px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: 1px solid #c7d2fe;
+}
+
+.hp-card-actions {
+    display: flex;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #f1f5f9;
+    margin-top: auto;
+}
+
+.hp-card-actions .btn {
+    flex: 1;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    font-size: 0.85rem;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: all 0.2s;
+}
+
+/* ========== HOD Project View Modal (hpv-*) ========== */
+.hpv-overlay {
+    display: none;
+    position: fixed;
+    z-index: 1100;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    overflow-y: auto;
+    padding: 2rem 1rem;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.hpv-dialog {
+    background: #fff;
+    border-radius: 16px;
+    max-width: 850px;
+    width: 100%;
+    margin: 0 auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+    position: relative;
+    animation: hpvSlide 0.25s ease-out;
+}
+
+@keyframes hpvSlide {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.hpv-close-x {
+    position: absolute;
+    top: 1rem;
+    right: 1.25rem;
+    background: #f1f5f9;
+    border: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    font-size: 1.3rem;
+    color: #64748b;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    z-index: 1;
+}
+
+.hpv-close-x:hover {
+    background: #e2e8f0;
+    color: #1e293b;
+}
+
+.hpv-header {
+    padding: 1.75rem 2rem 1.25rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.hpv-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 0 0 0.75rem;
+    padding-right: 2.5rem;
+}
+
+.hpv-badges {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.hpv-badge {
+    padding: 0.3rem 0.85rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.hpv-type-personal { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.hpv-type-mini { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.hpv-type-major { background: #fdf2f8; color: #be185d; border: 1px solid #fbcfe8; }
+.hpv-status-approved { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+.hpv-status-pending-approval { background: #fffbeb; color: #a16207; border: 1px solid #fde68a; }
+.hpv-status-rejected { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+.hpv-body {
+    padding: 1.5rem 2rem;
+}
+
+.hpv-section {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.hpv-section:last-child {
+    margin-bottom: 0;
+}
+
+.hpv-sec-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #334155;
+    margin: 0 0 1rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.hpv-sec-title i {
+    color: #667eea;
+    font-size: 0.95rem;
+}
+
+/* Info Grid */
+.hpv-info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.85rem;
+}
+
+.hpv-info-item {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+}
+
+.hpv-info-item.full {
+    grid-column: 1 / -1;
+}
+
+.hpv-label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+    margin-bottom: 0.3rem;
+}
+
+.hpv-val {
+    color: #1e293b;
+    font-size: 0.95rem;
+    margin: 0;
+    line-height: 1.5;
+}
+
+.hpv-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.hpv-tag {
+    background: #eef2ff;
+    color: #4338ca;
+    padding: 0.22rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    border: 1px solid #c7d2fe;
+}
+
+/* Team */
+.hpv-team-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.75rem;
+}
+
+.hpv-team-card {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    transition: box-shadow 0.2s;
+}
+
+.hpv-team-card:hover {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.hpv-team-card.leader {
+    border-color: #fbbf24;
+    background: #fffbeb;
+}
+
+.hpv-team-card.mentor-card {
+    max-width: 340px;
+}
+
+.hpv-team-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #818cf8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.hpv-team-avatar.mentor {
+    background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+}
+
+.hpv-team-card.leader .hpv-team-avatar {
+    background: linear-gradient(135deg, #f59e0b, #fbbf24);
+}
+
+.hpv-team-card div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.hpv-team-card strong {
+    color: #1e293b;
+    font-size: 0.9rem;
+}
+
+.hpv-team-role {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #667eea;
+}
+
+.hpv-team-card.leader .hpv-team-role {
+    color: #d97706;
+}
+
+.hpv-team-sub {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Timeline */
+.hpv-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.hpv-tl-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.5rem 0.75rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    color: #475569;
+}
+
+.hpv-tl-item i {
+    color: #94a3b8;
+    width: 16px;
+    text-align: center;
+}
+
+.hpv-tl-item.done {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #15803d;
+}
+
+.hpv-tl-item.done i {
+    color: #22c55e;
+}
+
+/* Progress */
+.hpv-progress {
+    margin-top: 1rem;
+}
+
+.hpv-progress-label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 0.4rem;
+}
+
+.hpv-progress-bar {
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.hpv-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #667eea, #818cf8);
+    border-radius: 4px;
+    transition: width 0.4s ease;
+}
+
+/* Budget */
+.hpv-budget-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+}
+
+.hpv-budget-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 1rem;
+    text-align: center;
+}
+
+.hpv-budget-amt {
+    display: block;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #667eea;
+    margin-bottom: 0.2rem;
+}
+
+.hpv-budget-lbl {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: #94a3b8;
+}
+
+/* Links */
+.hpv-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.hpv-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 1rem;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 500;
+    transition: all 0.2s;
+    border: 1px solid;
+}
+
+.hpv-link.github { background: #f6f8fa; color: #24292e; border-color: #d0d7de; }
+.hpv-link.github:hover { background: #24292e; color: #fff; }
+.hpv-link.demo { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.hpv-link.demo:hover { background: #1d4ed8; color: #fff; }
+.hpv-link.drive { background: #fff7ed; color: #ea580c; border-color: #fed7aa; }
+.hpv-link.drive:hover { background: #ea580c; color: #fff; }
+.hpv-link.youtube { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+.hpv-link.youtube:hover { background: #dc2626; color: #fff; }
+.hpv-link.docs { background: #faf5ff; color: #7c3aed; border-color: #ddd6fe; }
+.hpv-link.docs:hover { background: #7c3aed; color: #fff; }
+.hpv-link.document { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
+.hpv-link.document:hover { background: #0369a1; color: #fff; }
+
+/* Actions bar inside modal */
+.hpv-actions-bar {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1.25rem 0 0;
+    margin-top: 0.5rem;
+}
+
+.hpv-actions-bar .btn {
+    flex: 1;
+    justify-content: center;
+    padding: 0.65rem 1.25rem;
+    font-size: 0.9rem;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    transition: all 0.2s;
+}
+
+/* Footer */
+.hpv-footer {
+    padding: 1rem 2rem;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #f8fafc;
+    border-radius: 0 0 16px 16px;
+}
+
+.hpv-meta {
+    font-size: 0.8rem;
+    color: #94a3b8;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    #projectsList.data-list {
+        grid-template-columns: 1fr;
+    }
+
+    .hpv-overlay { padding: 1rem 0.5rem; }
+    .hpv-header, .hpv-body, .hpv-footer { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .hpv-info-grid { grid-template-columns: 1fr; }
+    .hpv-team-grid { grid-template-columns: 1fr; }
+    .hpv-budget-grid { grid-template-columns: 1fr; }
+    .hpv-actions-bar { flex-direction: column; }
+}

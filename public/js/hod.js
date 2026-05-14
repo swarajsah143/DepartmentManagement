@@ -387,35 +387,36 @@ function handleDynamicActions(e) {
 // Dashboard Statistics
 async function loadDashboardStats() {
     try {
-        const [clubsResponse, eventsResponse, usersResponse] = await Promise.all([
+        const [clubsResponse, eventsResponse, usersResponse, projectsResponse] = await Promise.all([
             api.getClubs({ department: currentUser.department._id }),
             api.getEvents({ department: currentUser.department._id }),
-            api.getUsers({ department: currentUser.department._id, role: 'student' })
+            api.getUsers({ department: currentUser.department._id, role: 'student' }),
+            api.getDepartmentProjects().catch(() => ({ data: [], totalProjects: 0 }))
         ]);
         // Stash so loadRecentActivity can reuse and skip refetching.
-        window.__hodStatsCache = { clubsResponse, eventsResponse };
-        
-        // Update stats
+        window.__hodStatsCache = { clubsResponse, eventsResponse, projectsResponse };
+
+        const projects = projectsResponse.data || [];
         const pendingClubs = clubsResponse.data?.filter(club => club.status === 'pending').length || 0;
         const pendingEvents = eventsResponse.data?.filter(event => event.status === 'pending').length || 0;
-        const pendingApprovals = pendingClubs + pendingEvents;
-        
+        const pendingProjects = projects.filter(p => p.approvalStatus === 'pending-approval').length;
+        const pendingApprovals = pendingClubs + pendingEvents + pendingProjects;
+
         // Update stats with null checks
-        const pendingApprovalsEl = document.getElementById('pendingApprovals');
-        if (pendingApprovalsEl) pendingApprovalsEl.textContent = pendingApprovals;
-        
-        const totalClubsEl = document.getElementById('totalClubs');
-        if (totalClubsEl) totalClubsEl.textContent = clubsResponse.data?.length || 0;
-        
-        const totalEventsEl = document.getElementById('totalEvents');
-        if (totalEventsEl) totalEventsEl.textContent = eventsResponse.data?.length || 0;
-        
-        const totalStudentsEl = document.getElementById('totalStudents');
-        if (totalStudentsEl) totalStudentsEl.textContent = usersResponse.data?.length || 0;
-        
+        const el = id => document.getElementById(id);
+        if (el('pendingApprovals')) el('pendingApprovals').textContent = pendingApprovals;
+        if (el('totalClubs')) el('totalClubs').textContent = clubsResponse.data?.length || 0;
+        if (el('totalEvents')) el('totalEvents').textContent = eventsResponse.data?.length || 0;
+        if (el('totalStudents')) el('totalStudents').textContent = usersResponse.data?.length || 0;
+        if (el('totalProjects')) el('totalProjects').textContent = projects.length;
+        if (el('budgetRequests')) {
+            const budgetCount = projects.filter(p => p.budget && p.budget.totalRequested > 0).length;
+            el('budgetRequests').textContent = budgetCount;
+        }
+
         // Load recent activity
         loadRecentActivity();
-        
+
     } catch (error) {
         console.error('Error loading dashboard stats:', error);
     }
@@ -857,46 +858,72 @@ async function loadProjects() {
         const projectsList = document.getElementById('projectsList');
         
         if (response.data && response.data.length > 0) {
-            projectsList.innerHTML = response.data.map(project => `
-                <div class="project-card" data-project-id="${project._id}">
-                    <div class="project-header">
-                        <div class="project-info">
-                            <h3>${project.title}</h3>
-                            <div class="project-meta">
-                                <span class="project-type ${project.studentProjectType}">${project.studentProjectType.charAt(0).toUpperCase() + project.studentProjectType.slice(1)} Project</span>
-                                <span class="project-status ${project.approvalStatus}">${project.approvalStatus.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}</span>
-                            </div>
+            projectsList.innerHTML = response.data.map(project => {
+                const approvalLabel = (project.approvalStatus || 'pending').replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+                const typeLabel = (project.studentProjectType || 'project').charAt(0).toUpperCase() + (project.studentProjectType || 'project').slice(1);
+                const techs = project.technicalDetails?.technologies || [];
+                const teamCount = project.teamMembers?.length || 0;
+                const desc = project.description || '';
+                const truncDesc = desc.length > 120 ? desc.substring(0, 120) + '...' : desc;
+
+                return `
+                <div class="hp-card" data-project-id="${project._id}">
+                    <div class="hp-card-top">
+                        <div class="hp-card-badges">
+                            <span class="hp-badge hp-type-${project.studentProjectType}">${typeLabel}</span>
+                            <span class="hp-badge hp-status-${project.approvalStatus}">${approvalLabel}</span>
                         </div>
-                        <div class="project-actions">
-                            <button class="btn btn-sm btn-outline" onclick="viewProject('${project._id}')">
-                                <i class="fas fa-eye"></i> View
-                            </button>
+                        <button class="hp-view-btn" onclick="viewProject('${project._id}')" title="View Details">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+
+                    <h3 class="hp-card-title">${project.title}</h3>
+
+                    <div class="hp-card-grid">
+                        <div class="hp-card-field">
+                            <i class="fas fa-layer-group"></i>
+                            <span>${project.domain}</span>
+                        </div>
+                        <div class="hp-card-field">
+                            <i class="fas fa-user-graduate"></i>
+                            <span>${project.createdBy.name} <small>(${project.createdBy.usn || project.createdBy.rollNumber || 'N/A'})</small></span>
+                        </div>
+                        ${project.primaryMentor ? `
+                        <div class="hp-card-field">
+                            <i class="fas fa-chalkboard-teacher"></i>
+                            <span>${project.primaryMentor.name}</span>
+                        </div>` : ''}
+                        ${teamCount > 1 ? `
+                        <div class="hp-card-field">
+                            <i class="fas fa-users"></i>
+                            <span>${teamCount} members</span>
+                        </div>` : ''}
+                        <div class="hp-card-field">
+                            <i class="fas fa-calendar-alt"></i>
+                            <span>${new Date(project.createdAt).toLocaleDateString()}</span>
                         </div>
                     </div>
-                    
-                    <div class="project-details">
-                        <p><strong>Domain:</strong> ${project.domain}</p>
-                        <p><strong>Created by:</strong> ${project.createdBy.name} (${project.createdBy.usn || project.createdBy.rollNumber || 'N/A'})</p>
-                        ${project.primaryMentor ? `<p><strong>Mentor:</strong> ${project.primaryMentor.name}</p>` : ''}
-                        ${project.teamMembers && project.teamMembers.length > 0 ? `
-                            <p><strong>Team Members:</strong> ${project.teamMembers.map(member => member.user.name).join(', ')}</p>
-                        ` : ''}
-                        ${project.description ? `<p><strong>Description:</strong> ${project.description.length > 100 ? project.description.substring(0, 100) + '...' : project.description}</p>` : ''}
-                        <p><strong>Created:</strong> ${new Date(project.createdAt).toLocaleDateString()}</p>
-                    </div>
-                    
+
+                    ${truncDesc ? `<p class="hp-card-desc">${truncDesc}</p>` : ''}
+
+                    ${techs.length > 0 ? `
+                    <div class="hp-card-techs">
+                        ${techs.slice(0, 5).map(t => `<span class="hp-tech-tag">${t}</span>`).join('')}
+                        ${techs.length > 5 ? `<span class="hp-tech-tag">+${techs.length - 5}</span>` : ''}
+                    </div>` : ''}
+
                     ${project.approvalStatus === 'pending-approval' ? `
-                        <div class="project-approval-actions">
-                            <button class="btn btn-sm btn-success" onclick="approveProject('${project._id}')">
-                                <i class="fas fa-check"></i> Approve
-                            </button>
-                            <button class="btn btn-sm btn-danger" onclick="rejectProject('${project._id}')">
-                                <i class="fas fa-times"></i> Reject
-                            </button>
-                        </div>
-                    ` : ''}
-                </div>
-            `).join('');
+                    <div class="hp-card-actions">
+                        <button class="btn btn-success" onclick="approveProject('${project._id}')">
+                            <i class="fas fa-check"></i> Approve
+                        </button>
+                        <button class="btn btn-danger" onclick="rejectProject('${project._id}')">
+                            <i class="fas fa-times"></i> Reject
+                        </button>
+                    </div>` : ''}
+                </div>`;
+            }).join('');
             
             // Update project count display
             const projectCounts = {
@@ -950,25 +977,228 @@ async function loadProjects() {
 }
 
 // Project Action Functions
-function viewProject(projectId) {
-    // TODO: Implement project view modal or redirect to project details
-    console.log('Viewing project:', projectId);
-    UI.toast(`Project viewing feature to be implemented. Project ID: ${projectId}`, 'info');
+async function viewProject(projectId) {
+    try {
+        const response = await api.getProject(projectId);
+        const project = response.data;
+
+        const startDate = project.timeline?.startDate || project.startDate;
+        const expectedEnd = project.timeline?.expectedEndDate || project.expectedEndDate;
+        const actualEnd = project.timeline?.actualEndDate || project.actualEndDate;
+        const approvalLabel = (project.approvalStatus || 'pending').replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        const typeLabel = (project.studentProjectType || 'project').toUpperCase();
+        const techs = project.technicalDetails?.technologies || [];
+
+        // Build links
+        const links = [];
+        if (project.technicalDetails?.githubUrl) links.push(`<a href="${project.technicalDetails.githubUrl}" target="_blank" class="hpv-link github"><i class="fab fa-github"></i> GitHub</a>`);
+        if (project.technicalDetails?.liveUrl) links.push(`<a href="${project.technicalDetails.liveUrl}" target="_blank" class="hpv-link demo"><i class="fas fa-external-link-alt"></i> Live Demo</a>`);
+        if (project.technicalDetails?.driveLink) links.push(`<a href="${project.technicalDetails.driveLink}" target="_blank" class="hpv-link drive"><i class="fab fa-google-drive"></i> Drive</a>`);
+        if (project.technicalDetails?.youtubeLink) links.push(`<a href="${project.technicalDetails.youtubeLink}" target="_blank" class="hpv-link youtube"><i class="fab fa-youtube"></i> YouTube</a>`);
+        if (project.technicalDetails?.documentationUrl) links.push(`<a href="${project.technicalDetails.documentationUrl}" target="_blank" class="hpv-link docs"><i class="fas fa-book"></i> Docs</a>`);
+
+        // Files from outcomes
+        const fileItems = (project.outcomes || []).flatMap(o =>
+            (o.evidenceFiles || []).map(f =>
+                `<a href="${f.fileUrl}" target="_blank" class="hpv-link document"><i class="fas fa-file"></i> ${f.fileName}</a>`
+            )
+        );
+
+        const modal = document.createElement('div');
+        modal.className = 'hpv-overlay';
+        modal.innerHTML = `
+            <div class="hpv-dialog">
+                <button class="hpv-close-x" title="Close">&times;</button>
+
+                <div class="hpv-header">
+                    <h2 class="hpv-title">${project.title}</h2>
+                    <div class="hpv-badges">
+                        <span class="hpv-badge hpv-type-${project.studentProjectType}">${typeLabel}</span>
+                        <span class="hpv-badge hpv-status-${project.approvalStatus}">${approvalLabel}</span>
+                    </div>
+                </div>
+
+                <div class="hpv-body">
+                    <!-- Info -->
+                    <div class="hpv-section">
+                        <h4 class="hpv-sec-title"><i class="fas fa-info-circle"></i> Project Information</h4>
+                        <div class="hpv-info-grid">
+                            <div class="hpv-info-item">
+                                <span class="hpv-label">Domain</span>
+                                <span class="hpv-val">${project.domain}</span>
+                            </div>
+                            <div class="hpv-info-item">
+                                <span class="hpv-label">Created By</span>
+                                <span class="hpv-val">${project.createdBy?.name || 'N/A'} ${project.createdBy?.usn ? '(' + project.createdBy.usn + ')' : ''}</span>
+                            </div>
+                            ${project.abstract ? `
+                            <div class="hpv-info-item full">
+                                <span class="hpv-label">Description</span>
+                                <p class="hpv-val">${project.abstract}</p>
+                            </div>` : ''}
+                            ${techs.length > 0 ? `
+                            <div class="hpv-info-item full">
+                                <span class="hpv-label">Technologies</span>
+                                <div class="hpv-tags">${techs.map(t => `<span class="hpv-tag">${t}</span>`).join('')}</div>
+                            </div>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Team -->
+                    ${project.teamMembers?.length > 0 ? `
+                    <div class="hpv-section">
+                        <h4 class="hpv-sec-title"><i class="fas fa-users"></i> Team Members</h4>
+                        <div class="hpv-team-grid">
+                            ${project.teamMembers.map(m => `
+                            <div class="hpv-team-card ${m.role === 'leader' ? 'leader' : ''}">
+                                <div class="hpv-team-avatar"><i class="fas fa-user${m.role === 'leader' ? '-shield' : ''}"></i></div>
+                                <div>
+                                    <strong>${m.user?.name || 'Unknown'}</strong>
+                                    <span class="hpv-team-role">${m.role === 'leader' ? 'Team Leader' : 'Member'}</span>
+                                    ${m.user?.usn ? `<span class="hpv-team-sub">${m.user.usn}</span>` : ''}
+                                    ${m.user?.email ? `<span class="hpv-team-sub">${m.user.email}</span>` : ''}
+                                </div>
+                            </div>`).join('')}
+                        </div>
+                    </div>` : ''}
+
+                    <!-- Mentor -->
+                    ${project.primaryMentor ? `
+                    <div class="hpv-section">
+                        <h4 class="hpv-sec-title"><i class="fas fa-chalkboard-teacher"></i> Mentor</h4>
+                        <div class="hpv-team-card mentor-card">
+                            <div class="hpv-team-avatar mentor"><i class="fas fa-user-tie"></i></div>
+                            <div>
+                                <strong>${project.primaryMentor.name}</strong>
+                                <span class="hpv-team-role">${project.primaryMentor.designation?.title || 'Teacher'}</span>
+                                <span class="hpv-team-sub">${project.primaryMentor.email}</span>
+                            </div>
+                        </div>
+                    </div>` : ''}
+
+                    <!-- Timeline -->
+                    <div class="hpv-section">
+                        <h4 class="hpv-sec-title"><i class="fas fa-clock"></i> Timeline</h4>
+                        <div class="hpv-timeline">
+                            ${startDate ? `<div class="hpv-tl-item"><i class="fas fa-play-circle"></i> Started: ${new Date(startDate).toLocaleDateString()}</div>` : ''}
+                            ${expectedEnd ? `<div class="hpv-tl-item"><i class="fas fa-flag-checkered"></i> Expected: ${new Date(expectedEnd).toLocaleDateString()}</div>` : ''}
+                            ${actualEnd ? `<div class="hpv-tl-item done"><i class="fas fa-check-circle"></i> Completed: ${new Date(actualEnd).toLocaleDateString()}</div>` : ''}
+                        </div>
+                        ${project.progress ? `
+                        <div class="hpv-progress">
+                            <span class="hpv-progress-label">Progress: ${project.progress.percentage || 0}%</span>
+                            <div class="hpv-progress-bar"><div class="hpv-progress-fill" style="width:${project.progress.percentage || 0}%"></div></div>
+                        </div>` : ''}
+                    </div>
+
+                    <!-- Budget -->
+                    ${project.budget && project.budget.totalRequested > 0 ? `
+                    <div class="hpv-section">
+                        <h4 class="hpv-sec-title"><i class="fas fa-wallet"></i> Budget</h4>
+                        <div class="hpv-budget-grid">
+                            <div class="hpv-budget-card"><span class="hpv-budget-amt">&#8377;${project.budget.totalRequested.toLocaleString()}</span><span class="hpv-budget-lbl">Requested</span></div>
+                            <div class="hpv-budget-card"><span class="hpv-budget-amt">&#8377;${project.budget.totalApproved.toLocaleString()}</span><span class="hpv-budget-lbl">Approved</span></div>
+                            <div class="hpv-budget-card"><span class="hpv-badge hpv-status-${project.budget.totalApproved > 0 ? 'approved' : 'pending-approval'}">${project.budget.totalApproved > 0 ? 'Approved' : 'Pending'}</span><span class="hpv-budget-lbl">Status</span></div>
+                        </div>
+                    </div>` : ''}
+
+                    <!-- Links & Files -->
+                    ${links.length > 0 || fileItems.length > 0 ? `
+                    <div class="hpv-section">
+                        <h4 class="hpv-sec-title"><i class="fas fa-link"></i> Links & Files</h4>
+                        <div class="hpv-links">${[...links, ...fileItems].join('')}</div>
+                    </div>` : ''}
+
+                    <!-- Approval actions for pending projects -->
+                    ${project.approvalStatus === 'pending-approval' ? `
+                    <div class="hpv-actions-bar">
+                        <button class="btn btn-success" id="hpvApproveBtn"><i class="fas fa-check"></i> Approve Project</button>
+                        <button class="btn btn-danger" id="hpvRejectBtn"><i class="fas fa-times"></i> Reject Project</button>
+                    </div>` : ''}
+                </div>
+
+                <div class="hpv-footer">
+                    <span class="hpv-meta">Created ${new Date(project.createdAt).toLocaleDateString()}${project.updatedAt && project.updatedAt !== project.createdAt ? ' · Updated ' + new Date(project.updatedAt).toLocaleDateString() : ''}</span>
+                    <button class="btn btn-primary hpv-close-btn">Close</button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(modal);
+        modal.style.display = 'flex';
+
+        // Close handlers
+        const closeModal = () => modal.remove();
+        modal.querySelector('.hpv-close-x').addEventListener('click', closeModal);
+        modal.querySelector('.hpv-close-btn').addEventListener('click', closeModal);
+        modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+        // Approval actions inside modal
+        const approveBtn = modal.querySelector('#hpvApproveBtn');
+        const rejectBtn = modal.querySelector('#hpvRejectBtn');
+        if (approveBtn) {
+            approveBtn.addEventListener('click', async () => {
+                closeModal();
+                await approveProject(projectId);
+            });
+        }
+        if (rejectBtn) {
+            rejectBtn.addEventListener('click', async () => {
+                closeModal();
+                await rejectProject(projectId);
+            });
+        }
+
+    } catch (error) {
+        console.error('Error loading project details:', error);
+        UI.toast('Error loading project details: ' + error.message, 'error');
+    }
 }
 
 async function approveProject(projectId) {
     try {
-        if (!confirm('Are you sure you want to approve this project?')) {
-            return;
+        // First fetch the project to check if it has a budget request
+        const projectRes = await api.getProject(projectId);
+        const project = projectRes.data;
+        const hasBudget = project.budget && project.budget.totalRequested > 0;
+
+        const fields = [
+            { name: 'comments', label: 'Approval Comments (optional)', type: 'textarea', placeholder: 'Any notes for the student...' }
+        ];
+
+        if (hasBudget) {
+            fields.push(
+                { name: 'budgetApproved', label: `Budget Approved Amount (Requested: ₹${project.budget.totalRequested.toLocaleString()})`, type: 'number', min: 0, max: project.budget.totalRequested, step: 100, value: project.budget.totalRequested, required: true, hint: 'Enter the amount you want to approve. Set to 0 to deny budget.' }
+            );
         }
 
-        const response = await api.approveProject(projectId);
+        const result = await UI.prompt({
+            title: 'Approve Project',
+            description: hasBudget
+                ? `Approve "${project.title}" — this project has a budget request of ₹${project.budget.totalRequested.toLocaleString()}.`
+                : `Approve "${project.title}"?`,
+            submitText: 'Approve',
+            fields
+        });
+
+        if (!result) return; // User cancelled
+
+        const body = { comments: result.comments || 'Project approved' };
+        if (hasBudget) {
+            body.budgetApproved = parseFloat(result.budgetApproved) || 0;
+        }
+
+        const response = await api.request(`/projects/${projectId}/approve`, {
+            method: 'PUT',
+            body
+        });
 
         if (response.success) {
             UI.toast('Project approved successfully!', 'success');
-            loadProjects(); // Reload the projects list
+            loadProjects();
+            loadDashboardStats();
         } else {
-            UI.toast('Failed to approve project: ' + (response.message || 'Unknown error', 'error'));
+            UI.toast('Failed to approve project: ' + (response.message || 'Unknown error'), 'error');
         }
     } catch (error) {
         console.error('Error approving project:', error);
@@ -993,9 +1223,10 @@ async function rejectProject(projectId) {
 
         if (response.success) {
             UI.toast('Project rejected successfully!', 'success');
-            loadProjects(); // Reload the projects list
+            loadProjects();
+            loadDashboardStats();
         } else {
-            UI.toast('Failed to reject project: ' + (response.message || 'Unknown error', 'error'));
+            UI.toast('Failed to reject project: ' + (response.message || 'Unknown error'), 'error');
         }
     } catch (error) {
         console.error('Error rejecting project:', error);

@@ -741,7 +741,7 @@ class TeacherDashboard {
             const img = document.getElementById('profileImageDisplay');
             const icon = document.getElementById('profileDefaultIcon');
             
-            img.src = this.currentUser.profileImage;
+            img.src = `/uploads/profiles/${this.currentUser.profileImage}`;
             img.style.display = 'block';
             icon.style.display = 'none';
         }

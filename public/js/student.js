@@ -457,37 +457,91 @@ function updateTeamSize() {
     document.getElementById('projectTeamSize').value = teamSize;
 }
 
-// Dashboard Statistics
+// Dashboard Statistics — fetches real counts from all APIs
 async function loadDashboardStats() {
     try {
-        // For now, set basic stats - we'll implement API calls as we build features
-        document.getElementById('myClubs').textContent = '0';
-        document.getElementById('myEvents').textContent = '0';
-        document.getElementById('myProjects').textContent = '0';
-        document.getElementById('myCertificates').textContent = '0';
-        
-        // TODO: Load actual stats when APIs are ready
+        const [clubsRes, projectsRes, certsRes, internshipsRes, eventsRes] = await Promise.all([
+            api.getClubs().catch(() => ({ data: [] })),
+            api.getProjects().catch(() => ({ data: [] })),
+            api.getCertificates().catch(() => ({ data: [] })),
+            api.getInternships().catch(() => ({ data: [] })),
+            api.getEventParticipations().catch(() => ({ data: [] }))
+        ]);
+
+        const clubs = (clubsRes.data || []).filter(c =>
+            c.status === 'approved' &&
+            c.members?.some(m => m.student === currentUser._id || m.student?._id === currentUser._id)
+        );
+        const projects = projectsRes.data || [];
+        const certs = certsRes.data || [];
+        const internships = internshipsRes.data || [];
+        const events = eventsRes.data || [];
+
+        document.getElementById('myClubs').textContent = clubs.length;
+        document.getElementById('myEvents').textContent = events.length;
+        document.getElementById('myProjects').textContent = projects.length;
+        document.getElementById('myCertificates').textContent = certs.length;
+        const internshipsEl = document.getElementById('myInternships');
+        if (internshipsEl) internshipsEl.textContent = internships.length;
+
+        // Cache for notifications
+        window.__studentStatsCache = { clubs, projects, certs, internships, events };
     } catch (error) {
         console.error('Error loading dashboard stats:', error);
     }
 }
 
 async function loadRecentNotifications() {
-    const notificationsList = document.getElementById('recentNotifications');
-    
-    // Placeholder notifications
-    notificationsList.innerHTML = `
+    const list = document.getElementById('recentNotifications');
+
+    // Wait briefly for stats cache
+    await new Promise(r => setTimeout(r, 200));
+    const cache = window.__studentStatsCache || {};
+    const items = [];
+
+    // Recently approved / rejected projects
+    (cache.projects || []).forEach(p => {
+        if (p.approvalStatus === 'approved') items.push({ icon: 'check-circle', color: '#15803d', title: `Project "${p.title}" approved`, time: p.updatedAt });
+        if (p.approvalStatus === 'rejected') items.push({ icon: 'times-circle', color: '#b91c1c', title: `Project "${p.title}" rejected`, time: p.updatedAt });
+        if (p.approvalStatus === 'pending-approval') items.push({ icon: 'hourglass-half', color: '#a16207', title: `Project "${p.title}" pending approval`, time: p.createdAt });
+    });
+
+    // Certificates
+    (cache.certs || []).forEach(c => {
+        if (c.status === 'approved') items.push({ icon: 'certificate', color: '#047857', title: `Certificate "${c.title}" approved`, time: c.updatedAt });
+        if (c.status === 'pending') items.push({ icon: 'clock', color: '#a16207', title: `Certificate "${c.title}" pending`, time: c.createdAt });
+        if (c.status === 'rejected') items.push({ icon: 'times-circle', color: '#b91c1c', title: `Certificate "${c.title}" rejected`, time: c.updatedAt });
+    });
+
+    // Internships
+    (cache.internships || []).forEach(i => {
+        const label = i.position || i.companyName || 'Internship';
+        if (i.status === 'approved') items.push({ icon: 'briefcase', color: '#047857', title: `${label} approved`, time: i.updatedAt });
+        if (i.status === 'pending') items.push({ icon: 'clock', color: '#a16207', title: `${label} pending approval`, time: i.createdAt });
+        if (i.status === 'rejected') items.push({ icon: 'times-circle', color: '#b91c1c', title: `${label} rejected`, time: i.updatedAt });
+    });
+
+    // Event participations
+    (cache.events || []).forEach(e => {
+        if (e.status === 'approved') items.push({ icon: 'calendar-check', color: '#047857', title: `"${e.eventName}" participation approved`, time: e.updatedAt });
+        if (e.status === 'pending') items.push({ icon: 'clock', color: '#a16207', title: `"${e.eventName}" pending approval`, time: e.createdAt });
+    });
+
+    // Sort by time descending, take top 8
+    items.sort((a, b) => new Date(b.time) - new Date(a.time));
+    const recent = items.slice(0, 8);
+
+    if (recent.length === 0) {
+        list.innerHTML = '<div class="notification-item"><h5>Welcome!</h5><p>Start adding projects, certificates, and internships to see activity here.</p></div>';
+        return;
+    }
+
+    list.innerHTML = recent.map(n => `
         <div class="notification-item">
-            <h5>Welcome to the Student Dashboard!</h5>
-            <p>Complete your profile to get started</p>
+            <h5><i class="fas fa-${n.icon}" style="color:${n.color};margin-right:0.4rem"></i>${n.title}</h5>
+            <p>${new Date(n.time).toLocaleDateString()}</p>
         </div>
-        <div class="notification-item">
-            <h5>New Features Available</h5>
-            <p>You can now manage clubs, events, and projects</p>
-        </div>
-    `;
-    
-    // TODO: Load actual notifications when API is ready
+    `).join('');
 }
 
 async function loadUpcomingEvents() {
@@ -516,7 +570,15 @@ async function loadUpcomingEvents() {
 
 async function loadProfileInfo() {
     const profileInfo = document.getElementById('profileInfo');
-    
+    const profileAvatar = document.getElementById('profileAvatar');
+
+    // Show profile image if uploaded, otherwise show default icon
+    if (currentUser.profileImage) {
+        profileAvatar.innerHTML = `<img src="/uploads/profiles/${currentUser.profileImage}" alt="${currentUser.name}" class="profile-avatar-img">`;
+    } else {
+        profileAvatar.innerHTML = '<i class="fas fa-user-graduate"></i>';
+    }
+
     profileInfo.innerHTML = `
         <h3>${currentUser.name}</h3>
         <div class="profile-details">
@@ -533,17 +595,114 @@ async function loadProfileInfo() {
     `;
 }
 
-// Placeholder functions for features we'll implement
 async function loadMyClubs() {
-    document.getElementById('myClubsList').innerHTML = '<p>No clubs joined yet. Join some clubs to see them here!</p>';
+    try {
+        const response = await api.getClubs();
+        const clubs = response.data || [];
+        const myClubs = clubs.filter(club =>
+            club.status === 'approved' &&
+            club.members.some(m => m.student === currentUser._id || m.student?._id === currentUser._id)
+        );
+
+        if (myClubs.length === 0) {
+            document.getElementById('myClubsList').innerHTML = '<div class="empty-state"><div class="empty-icon"><i class="fas fa-users"></i></div><div>No clubs joined yet. Join some clubs to see them here!</div></div>';
+            return;
+        }
+
+        document.getElementById('myClubsList').innerHTML = myClubs.map(club => {
+            const myMembership = club.members.find(m => m.student === currentUser._id || m.student?._id === currentUser._id);
+            return `
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">${UI.escapeHtml(club.name)}</h5>
+                    <span class="badge badge-primary">${UI.escapeHtml(myMembership?.role || 'Member')}</span>
+                </div>
+                <p>${UI.escapeHtml(club.purpose || '')}</p>
+                <p class="t-text-muted" style="font-size:.85rem"><i class="fas fa-users"></i> ${club.members.length} member${club.members.length !== 1 ? 's' : ''}</p>
+            </div>`;
+        }).join('');
+    } catch (error) {
+        console.error('Error loading my clubs:', error);
+        document.getElementById('myClubsList').innerHTML = '<p>Error loading clubs.</p>';
+    }
 }
 
 async function loadAvailableClubs() {
-    document.getElementById('availableClubsList').innerHTML = '<p>Loading available clubs...</p>';
+    try {
+        const response = await api.getClubs();
+        const clubs = response.data || [];
+        const availableClubs = clubs.filter(club =>
+            club.status === 'approved' &&
+            !club.members.some(m => m.student === currentUser._id || m.student?._id === currentUser._id)
+        );
+
+        if (availableClubs.length === 0) {
+            document.getElementById('availableClubsList').innerHTML = '<div class="empty-state"><div class="empty-icon"><i class="fas fa-users"></i></div><div>No clubs available to join at the moment.</div></div>';
+            return;
+        }
+
+        document.getElementById('availableClubsList').innerHTML = availableClubs.map(club => `
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">${UI.escapeHtml(club.name)}</h5>
+                    ${UI.statusBadge(club.status)}
+                </div>
+                <p>${UI.escapeHtml(club.purpose || '')}</p>
+                <p class="t-text-muted" style="font-size:.85rem"><i class="fas fa-users"></i> ${club.members.length} member${club.members.length !== 1 ? 's' : ''}</p>
+                <button class="btn btn-primary btn-sm" onclick="joinClub('${club._id}')"><i class="fas fa-sign-in-alt"></i> Join Club</button>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading available clubs:', error);
+        document.getElementById('availableClubsList').innerHTML = '<p>Error loading clubs.</p>';
+    }
+}
+
+async function joinClub(clubId) {
+    try {
+        const response = await api.joinClub(clubId);
+        if (response.success) {
+            UI.showSuccess('Club join request sent successfully!');
+            loadMyClubs();
+            loadAvailableClubs();
+            loadPendingClubs();
+        } else {
+            UI.showError(response.message || 'Failed to join club');
+        }
+    } catch (error) {
+        console.error('Error joining club:', error);
+        UI.showError('Error joining club');
+    }
 }
 
 async function loadPendingClubs() {
-    document.getElementById('pendingClubsList').innerHTML = '<p>No pending club requests.</p>';
+    try {
+        const response = await api.getClubs();
+        const clubs = response.data || [];
+        const pendingClubs = clubs.filter(club =>
+            club.status === 'pending' &&
+            club.members.some(m => m.student === currentUser._id || m.student?._id === currentUser._id)
+        );
+
+        if (pendingClubs.length === 0) {
+            document.getElementById('pendingClubsList').innerHTML = '<div class="empty-state"><div class="empty-icon"><i class="fas fa-clock"></i></div><div>No pending club requests.</div></div>';
+            return;
+        }
+
+        document.getElementById('pendingClubsList').innerHTML = pendingClubs.map(club => `
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">${UI.escapeHtml(club.name)}</h5>
+                    ${UI.statusBadge('pending')}
+                </div>
+                <p>${UI.escapeHtml(club.purpose || '')}</p>
+                <p class="t-text-muted" style="font-size:.85rem">Waiting for approval</p>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading pending clubs:', error);
+        document.getElementById('pendingClubsList').innerHTML = '<p>Error loading pending clubs.</p>';
+    }
 }
 
 async function loadUpcomingEventsList() {
@@ -559,19 +718,25 @@ async function loadUpcomingEventsList() {
             return;
         }
 
-        document.getElementById('upcomingEventsList').innerHTML = upcomingEvents.map(event => `
-            <div class="event-item card">
-                <div class="card-header">
-                    <h5 class="card-title">${UI.escapeHtml(event.title)}</h5>
+        document.getElementById('upcomingEventsList').innerHTML = upcomingEvents.map(event => {
+            const typeLabel = UI.escapeHtml((event.eventType || '').replace(/-/g, ' ')).replace(/\b\w/g, l => l.toUpperCase());
+            return `
+            <div class="se-card">
+                <div class="se-card-top">
+                    <span class="se-badge se-type">${typeLabel}</span>
                     ${UI.statusBadge(event.status)}
                 </div>
-                <p><strong>Type:</strong> ${UI.escapeHtml(event.eventType.replace(/-/g, ' '))} · <strong>Category:</strong> ${UI.escapeHtml(event.eventCategory)}</p>
-                <p><strong>Date:</strong> ${UI.fmtDate(event.eventDate)} · ${UI.escapeHtml(event.startTime)}–${UI.escapeHtml(event.endTime)}</p>
-                <p><strong>Venue:</strong> ${UI.escapeHtml(event.venue)}</p>
-                ${event.description ? `<p>${UI.escapeHtml(event.description)}</p>` : ''}
-                ${event.expectedParticipants ? `<p class="t-text-muted" style="font-size:.85rem"><i class="fas fa-users"></i> ${event.expectedParticipants} expected</p>` : ''}
-            </div>
-        `).join('');
+                <h4 class="se-card-title">${UI.escapeHtml(event.title)}</h4>
+                <div class="se-card-grid">
+                    <div class="se-field"><i class="fas fa-calendar-alt"></i> ${UI.fmtDate(event.eventDate)}</div>
+                    <div class="se-field"><i class="fas fa-clock"></i> ${UI.escapeHtml(event.startTime || '')}–${UI.escapeHtml(event.endTime || '')}</div>
+                    <div class="se-field"><i class="fas fa-map-marker-alt"></i> ${UI.escapeHtml(event.venue || 'TBD')}</div>
+                    ${event.eventCategory ? `<div class="se-field"><i class="fas fa-tag"></i> ${UI.escapeHtml(event.eventCategory)}</div>` : ''}
+                    ${event.expectedParticipants ? `<div class="se-field"><i class="fas fa-users"></i> ${event.expectedParticipants} expected</div>` : ''}
+                </div>
+                ${event.description ? `<p class="se-desc">${UI.escapeHtml(event.description.length > 150 ? event.description.substring(0, 150) + '...' : event.description)}</p>` : ''}
+            </div>`;
+        }).join('');
         
         // Add event listeners for college event actions
         document.querySelectorAll('#upcomingEventsList .event-actions button').forEach(button => {
@@ -817,65 +982,65 @@ async function loadMyInternships() {
     try {
         const response = await api.getInternships();
         const internships = response.data || [];
-        
+
         if (internships.length === 0) {
-            document.getElementById('internshipsList').innerHTML = '<p>No internships recorded yet.</p>';
+            document.getElementById('internshipsList').innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon"><i class="fas fa-briefcase"></i></div>
+                    <div>No internships recorded yet. Add your first internship!</div>
+                </div>`;
             return;
         }
-        
-        document.getElementById('internshipsList').innerHTML = internships.map(internship => `
-            <div class="internship-item">
-                <h5>${internship.role || internship.title}</h5>
-                <p><strong>Approval Status:</strong> <span class="status-${internship.status}">${internship.status.charAt(0).toUpperCase() + internship.status.slice(1)}</span></p>
-                <p><strong>Company:</strong> ${internship.company?.name}</p>
-                <p><strong>Duration:</strong> ${new Date(internship.joiningDate).toLocaleDateString()} - 
-                    ${internship.actualEndDate ? new Date(internship.actualEndDate).toLocaleDateString() : 'Present'}</p>
-                ${internship.company?.location?.city ? `<p><strong>Location:</strong> ${internship.company.location.city}</p>` : ''}
-                ${internship.progress?.status ? `<p><strong>Progress:</strong> <span class="progress-${internship.progress.status}">${internship.progress.status.charAt(0).toUpperCase() + internship.progress.status.slice(1)}</span></p>` : ''}
-                ${internship.description ? `<p><strong>Description:</strong> ${internship.description}</p>` : ''}
-                ${internship.skillsGained && internship.skillsGained.length > 0 ? 
-                    `<p><strong>Skills:</strong> ${internship.skillsGained.join(', ')}</p>` : ''}
-                ${internship.compensation?.stipend?.amount > 0 ? 
-                    `<p><strong>Stipend:</strong> ${internship.compensation.stipend.currency} ${internship.compensation.stipend.amount} ${internship.compensation.stipend.frequency}</p>` : ''}
-                ${internship.rejectionReason && internship.status === 'rejected' ? `<p class="rejection-reason"><strong>Rejection Reason:</strong> ${internship.rejectionReason}</p>` : ''}
-                
-                ${internship.documents ? `
-                    <div class="internship-documents-display">
-                        <h6>Documents:</h6>
-                        ${internship.documents.offerLetter ? `
-                            <p><i class="fas fa-file-pdf"></i> <a href="${internship.documents.offerLetter.fileUrl}" target="_blank">Offer Letter</a></p>
-                        ` : ''}
-                        ${internship.documents.joiningLetter ? `
-                            <p><i class="fas fa-file-pdf"></i> <a href="${internship.documents.joiningLetter.fileUrl}" target="_blank">Joining Letter</a></p>
-                        ` : ''}
-                        ${internship.documents.completionCertificate ? `
-                            <p><i class="fas fa-file-pdf"></i> <a href="${internship.documents.completionCertificate.fileUrl}" target="_blank">Completion Certificate</a></p>
-                        ` : ''}
-                    </div>
-                ` : ''}
-                
-                <div class="internship-actions">
-                    ${internship.status === 'pending' || internship.status === 'rejected' ? `<button data-action="edit" data-internship-id="${internship._id}" class="btn-edit internship-edit">Edit</button>` : ''}
-                    ${internship.status === 'pending' || internship.status === 'rejected' ? `<button data-action="delete" data-internship-id="${internship._id}" class="btn-delete internship-delete">Delete</button>` : ''}
+
+        document.getElementById('internshipsList').innerHTML = internships.map(intern => {
+            const statusLabel = (intern.status || 'pending').charAt(0).toUpperCase() + (intern.status || 'pending').slice(1);
+            const startStr = intern.startDate ? new Date(intern.startDate).toLocaleDateString() : 'N/A';
+            const endStr = intern.currentlyWorking ? 'Present' : (intern.endDate ? new Date(intern.endDate).toLocaleDateString() : 'N/A');
+            const skillsList = intern.skills ? intern.skills.split(',').map(s => s.trim()).filter(Boolean) : [];
+            const canEdit = intern.status === 'pending' || intern.status === 'rejected';
+
+            return `
+            <div class="si-card">
+                <div class="si-card-top">
+                    <span class="si-badge si-status-${intern.status}">${statusLabel}</span>
                 </div>
-            </div>
-        `).join('');
-        
-        // Add event listeners for internship actions
-        document.querySelectorAll('.internship-edit').forEach(button => {
-            button.addEventListener('click', function() {
-                const internshipId = this.dataset.internshipId;
-                editInternship(internshipId);
-            });
+                <h4 class="si-card-title">${intern.position || 'Internship'}</h4>
+                <div class="si-card-grid">
+                    <div class="si-field"><i class="fas fa-building"></i> ${intern.companyName || 'N/A'}</div>
+                    <div class="si-field"><i class="fas fa-calendar-alt"></i> ${startStr} — ${endStr}</div>
+                    ${intern.location ? `<div class="si-field"><i class="fas fa-map-marker-alt"></i> ${intern.location}</div>` : ''}
+                </div>
+                ${intern.description ? `<p class="si-desc">${intern.description.length > 150 ? intern.description.substring(0, 150) + '...' : intern.description}</p>` : ''}
+                ${skillsList.length > 0 ? `
+                <div class="si-tags">
+                    ${skillsList.map(s => `<span class="si-tag">${s}</span>`).join('')}
+                </div>` : ''}
+                ${intern.rejectionReason && intern.status === 'rejected' ? `
+                <div class="si-rejection"><i class="fas fa-exclamation-circle"></i> ${intern.rejectionReason}</div>` : ''}
+                ${intern.files ? `
+                <div class="si-docs">
+                    ${intern.files.offerLetter?.fileUrl ? `<a href="${intern.files.offerLetter.fileUrl}" target="_blank" class="si-doc-link"><i class="fas fa-file-alt"></i> Offer Letter</a>` : ''}
+                    ${intern.files.joiningLetter?.fileUrl ? `<a href="${intern.files.joiningLetter.fileUrl}" target="_blank" class="si-doc-link"><i class="fas fa-file-alt"></i> Joining Letter</a>` : ''}
+                </div>` : ''}
+                <div class="si-actions">
+                    <button data-internship-id="${intern._id}" class="btn btn-view internship-view"><i class="fas fa-eye"></i> View</button>
+                    ${canEdit ? `<button data-internship-id="${intern._id}" class="btn btn-edit internship-edit"><i class="fas fa-edit"></i> Edit</button>` : ''}
+                    ${canEdit ? `<button data-internship-id="${intern._id}" class="btn btn-delete internship-delete"><i class="fas fa-trash"></i> Delete</button>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+
+        // Event listeners
+        document.querySelectorAll('.internship-view').forEach(btn => {
+            btn.addEventListener('click', function() { viewInternship(this.dataset.internshipId); });
         });
-        
-        document.querySelectorAll('.internship-delete').forEach(button => {
-            button.addEventListener('click', function() {
-                const internshipId = this.dataset.internshipId;
-                deleteInternship(internshipId);
-            });
+        document.querySelectorAll('.internship-edit').forEach(btn => {
+            btn.addEventListener('click', function() { editInternship(this.dataset.internshipId); });
         });
-        
+        document.querySelectorAll('.internship-delete').forEach(btn => {
+            btn.addEventListener('click', function() { deleteInternship(this.dataset.internshipId); });
+        });
+
     } catch (error) {
         console.error('Error loading internships:', error);
         document.getElementById('internshipsList').innerHTML = '<p>Error loading internships.</p>';
@@ -1078,9 +1243,16 @@ function showAddInternshipModal() {
 }
 
 function closeInternshipModal() {
-    document.getElementById('addInternshipModal').style.display = 'none';
+    const modal = document.getElementById('addInternshipModal');
+    modal.style.display = 'none';
     document.getElementById('addInternshipForm').reset();
     document.getElementById('endDate').disabled = false;
+    document.getElementById('offerLetter').required = true;
+
+    // Reset edit state
+    editingInternshipId = null;
+    modal.querySelector('h3').textContent = 'Add Internship';
+    modal.querySelector('.form-actions .btn-primary').textContent = 'Add Internship';
 }
 
 function handleCurrentlyWorkingChange(e) {
@@ -1095,41 +1267,83 @@ function handleCurrentlyWorkingChange(e) {
 
 async function handleInternshipAdd(e) {
     e.preventDefault();
-    
+
     try {
         const formData = new FormData(e.target);
-        
-        // Check if offer letter is provided
+
+        // Validate required fields
+        if (!formData.get('companyName')?.trim()) {
+            showNotification('Please enter the company name', 'error');
+            return;
+        }
+        if (!formData.get('position')?.trim()) {
+            showNotification('Please enter your position', 'error');
+            return;
+        }
+        if (!formData.get('startDate')) {
+            showNotification('Please enter the start date', 'error');
+            return;
+        }
+
+        // Fix currentlyWorking — checkbox sends "on", model expects boolean
+        if (formData.get('currentlyWorking') === 'on') {
+            formData.set('currentlyWorking', 'true');
+        } else {
+            formData.set('currentlyWorking', 'false');
+        }
+
+        // EDIT flow
+        if (editingInternshipId) {
+            const updateData = {
+                companyName: formData.get('companyName').trim(),
+                position: formData.get('position').trim(),
+                startDate: formData.get('startDate'),
+                endDate: formData.get('endDate') || null,
+                currentlyWorking: formData.get('currentlyWorking') === 'true',
+                location: formData.get('location')?.trim() || '',
+                description: formData.get('description')?.trim() || '',
+                skills: formData.get('skills')?.trim() || ''
+            };
+
+            await api.request(`/internships/${editingInternshipId}`, {
+                method: 'PUT',
+                body: updateData
+            });
+
+            closeInternshipModal();
+            loadMyInternships();
+            showNotification('Internship updated successfully!', 'success');
+            return;
+        }
+
+        // CREATE flow — require offer letter only for new internships
         const offerLetter = formData.get('offerLetter');
         if (!offerLetter || offerLetter.size === 0) {
             showNotification('Please upload an offer letter', 'error');
             return;
         }
-        
-        // Validate file size
-        if (offerLetter.size > 5 * 1024 * 1024) { // 5MB limit
+
+        // Validate file sizes
+        if (offerLetter.size > 5 * 1024 * 1024) {
             showNotification('Offer letter file size must be less than 5MB', 'error');
             return;
         }
-        
-        // Check joining letter if provided
         const joiningLetter = formData.get('joiningLetter');
         if (joiningLetter && joiningLetter.size > 5 * 1024 * 1024) {
             showNotification('Joining letter file size must be less than 5MB', 'error');
             return;
         }
-        
-        // Pass FormData directly to API (don't convert to object)
+
         await api.addInternship(formData);
-        
+
         closeInternshipModal();
         loadMyInternships();
         loadDashboardStats();
         showNotification('Internship added successfully!', 'success');
-        
+
     } catch (error) {
-        console.error('Error adding internship:', error);
-        showNotification('Error adding internship: ' + error.message, 'error');
+        console.error('Error saving internship:', error);
+        showNotification('Error saving internship: ' + error.message, 'error');
     }
 }
 
@@ -1139,8 +1353,15 @@ function showAddEventModal() {
 }
 
 function closeEventModal() {
-    document.getElementById('addEventModal').style.display = 'none';
+    const modal = document.getElementById('addEventModal');
+    modal.style.display = 'none';
     document.getElementById('addEventForm').reset();
+    document.getElementById('teamDetailsSection').style.display = 'none';
+
+    // Reset edit state
+    editingEventParticipationId = null;
+    modal.querySelector('h3').textContent = 'Add External Event Participation';
+    modal.querySelector('.form-actions .btn-primary').textContent = 'Add Event Participation';
 }
 
 async function handleEventAdd(e) {
@@ -1148,13 +1369,7 @@ async function handleEventAdd(e) {
     
     try {
         const formData = new FormData(e.target);
-        
-        // Debug: Log all form data entries
-        console.log('🔍 FormData entries:');
-        for (let [key, value] of formData.entries()) {
-            console.log(`  ${key}: "${value}"`);
-        }
-        
+
         // Convert FormData to JSON object with proper nested structure
         const eventData = {};
         
@@ -1195,9 +1410,6 @@ async function handleEventAdd(e) {
             if (rank) eventData.outcome.rank = parseInt(rank);
         }
         
-        // Debug: Log the structured event data
-        console.log('🔍 Structured eventData:', JSON.stringify(eventData, null, 2));
-        
         // Validate required fields
         if (!eventData.eventName || !eventData.eventType || !eventData.startDate) {
             showNotification('Please fill all required fields (name, type, date)', 'error');
@@ -1214,17 +1426,26 @@ async function handleEventAdd(e) {
             return;
         }
         
-        // Debug: Final validation check
-        console.log('✅ Validation passed, sending to API...');
-        
-        // Send as JSON instead of FormData
-        const response = await api.addEventParticipationJSON(eventData);
-        console.log('✅ API Response:', response);
-        
+        // EDIT flow
+        if (editingEventParticipationId) {
+            await api.request(`/event-participations/${editingEventParticipationId}`, {
+                method: 'PUT',
+                body: eventData
+            });
+            closeEventModal();
+            loadMyEventParticipations();
+            loadDashboardStats();
+            showNotification('Event participation updated successfully!', 'success');
+            return;
+        }
+
+        // CREATE flow
+        await api.addEventParticipationJSON(eventData);
+
         closeEventModal();
         loadMyEventParticipations();
         loadDashboardStats();
-        showNotification('Event participation added successfully! It will be visible once approved by a teacher.', 'success');
+        showNotification('Event participation added successfully!', 'success');
         
     } catch (error) {
         console.error('❌ Error adding event participation:', error);
@@ -1244,54 +1465,112 @@ function showAddProjectModal() {
 }
 
 function closeProjectModal() {
-    document.getElementById('addProjectModal').style.display = 'none';
+    const modal = document.getElementById('addProjectModal');
+    modal.style.display = 'none';
     document.getElementById('addProjectForm').reset();
+
+    // Reset edit state
+    editingProjectId = null;
+    modal.querySelector('h3').textContent = 'Add Project';
+    modal.querySelector('.form-actions .btn-primary').textContent = 'Add Project';
+
+    // Hide conditional sections
+    document.getElementById('mentorSection').style.display = 'none';
+    document.getElementById('teacherInvolvementSection').style.display = 'none';
+    document.getElementById('teamMembersSection').style.display = 'none';
+    document.getElementById('budgetRequestSection').style.display = 'none';
 }
 
 async function handleProjectAdd(e) {
     e.preventDefault();
-    
+
     try {
         const formData = new FormData(e.target);
-        
+
         // Validate required fields
         const title = formData.get('title');
         const projectType = formData.get('projectType');
         const domain = formData.get('domain');
-        
+
         if (!title || !projectType || !domain) {
             showNotification('Please fill all required fields', 'error');
             return;
         }
-        
-        // Note: Teacher mentor is optional for all project types
-        
+
+        // If editing, build update payload using model field names
+        if (editingProjectId) {
+            const updateData = {
+                title: title.trim(),
+                studentProjectType: projectType,
+                domain: domain.trim(),
+                description: (formData.get('description') || title).trim(),
+                abstract: (formData.get('description') || title).trim(),
+                technicalDetails: {
+                    technologies: formData.get('technologies') ? formData.get('technologies').split(',').map(t => t.trim()) : [],
+                    githubUrl: formData.get('githubUrl') || null,
+                    liveUrl: formData.get('liveUrl') || null,
+                    driveLink: formData.get('driveLink') || null,
+                    youtubeLink: formData.get('youtubeLink') || null,
+                    documentationUrl: formData.get('documentationUrl') || null
+                },
+                timeline: {
+                    startDate: formData.get('startDate') ? new Date(formData.get('startDate')) : new Date(),
+                    expectedEndDate: formData.get('endDate') ? new Date(formData.get('endDate')) : undefined
+                }
+            };
+
+            const teacherMentor = formData.get('teacherMentor');
+            if (teacherMentor) {
+                updateData.primaryMentor = teacherMentor;
+            }
+
+            // Team members
+            const teamMembersArray = [{ user: currentUser._id, role: 'leader' }];
+            if (selectedTeamMembers.length > 0) {
+                selectedTeamMembers.forEach(m => {
+                    if (m.id !== currentUser._id) {
+                        teamMembersArray.push({ user: m.id, role: 'member' });
+                    }
+                });
+            }
+            updateData.teamMembers = teamMembersArray;
+
+            await api.updateProject(editingProjectId, updateData);
+
+            closeProjectModal();
+            resetProjectForm();
+            editingProjectId = null;
+            loadMyProjects();
+            loadDashboardStats();
+            showNotification('Project updated successfully!', 'success');
+            return;
+        }
+
+        // --- CREATE flow (unchanged) ---
+
         // Build project data object
         const projectData = {};
-        
+
         // Basic project fields - only include non-empty string values
         for (let [key, value] of formData.entries()) {
             if (typeof value === 'string' && value.trim() !== '') {
                 projectData[key] = value.trim();
             }
-            // Skip file inputs and empty values
         }
-        
+
         // Add team member data for all project types
         if (selectedTeamMembers.length > 0) {
             projectData.teamMembers = selectedTeamMembers.map(member => member.id);
-            projectData.teamSize = 1 + selectedTeamMembers.length; // Include current student
+            projectData.teamSize = 1 + selectedTeamMembers.length;
         } else {
-            projectData.teamSize = 1; // Solo project
+            projectData.teamSize = 1;
         }
-        
+
         // Handle files if any
         const projectFiles = formData.getAll('projectFiles');
         const hasFiles = projectFiles && projectFiles.length > 0 && projectFiles[0].size > 0;
-        
+
         if (hasFiles) {
-            // If files are present, use FormData for file upload
-            // Add all the project data to FormData
             Object.keys(projectData).forEach(key => {
                 if (key === 'teamMembers') {
                     formData.set('teamMembers', JSON.stringify(projectData[key]));
@@ -1301,23 +1580,21 @@ async function handleProjectAdd(e) {
                     formData.set(key, projectData[key]);
                 }
             });
-            
+
             await api.addProject(formData);
         } else {
-            // No files, use JSON
             await api.createProject(projectData);
         }
-        
-        // Reset form and close modal
+
         closeProjectModal();
         resetProjectForm();
         loadMyProjects();
         loadDashboardStats();
         showNotification('Project added successfully!', 'success');
-        
+
     } catch (error) {
-        console.error('Error adding project:', error);
-        showNotification('Error adding project: ' + error.message, 'error');
+        console.error('Error saving project:', error);
+        showNotification('Error saving project: ' + error.message, 'error');
     }
 }
 
@@ -1372,8 +1649,125 @@ async function deleteInternship(id) {
     }
 }
 
-function editInternship(id) {
-    UI.toast('Edit internship functionality - Coming soon!', 'info');
+let editingInternshipId = null;
+
+async function editInternship(id) {
+    try {
+        const response = await api.request(`/internships/${id}`);
+        const intern = response.data;
+
+        editingInternshipId = id;
+
+        // Change modal title and button
+        const modal = document.getElementById('addInternshipModal');
+        modal.querySelector('h3').textContent = 'Edit Internship';
+        modal.querySelector('.form-actions .btn-primary').textContent = 'Update Internship';
+
+        // Fill fields
+        document.getElementById('companyName').value = intern.companyName || '';
+        document.getElementById('position').value = intern.position || '';
+        document.getElementById('startDate').value = intern.startDate ? intern.startDate.substring(0, 10) : '';
+        document.getElementById('endDate').value = intern.endDate ? intern.endDate.substring(0, 10) : '';
+        document.getElementById('location').value = intern.location || '';
+        document.getElementById('description').value = intern.description || '';
+        document.getElementById('skills').value = intern.skills || '';
+
+        // Currently working checkbox
+        const cwCheckbox = document.getElementById('currentlyWorking');
+        cwCheckbox.checked = !!intern.currentlyWorking;
+        document.getElementById('endDate').disabled = !!intern.currentlyWorking;
+
+        // Make offer letter not required when editing (already uploaded)
+        document.getElementById('offerLetter').required = false;
+
+        modal.style.display = 'block';
+    } catch (error) {
+        console.error('Error loading internship for edit:', error);
+        showNotification('Error loading internship: ' + error.message, 'error');
+    }
+}
+
+function viewInternship(id) {
+    // Find the internship from the already-loaded list
+    api.request(`/internships/${id}`).then(response => {
+        const intern = response.data;
+        const startStr = intern.startDate ? new Date(intern.startDate).toLocaleDateString() : 'N/A';
+        const endStr = intern.currentlyWorking ? 'Present' : (intern.endDate ? new Date(intern.endDate).toLocaleDateString() : 'N/A');
+        const statusLabel = (intern.status || 'pending').charAt(0).toUpperCase() + (intern.status || 'pending').slice(1);
+        const skillsList = intern.skills ? intern.skills.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+        const modal = document.createElement('div');
+        modal.className = 'pd-modal';
+        modal.innerHTML = `
+            <div class="pd-dialog">
+                <button class="pd-close" title="Close">&times;</button>
+                <div class="pd-header">
+                    <h2 class="pd-title">${intern.position || 'Internship'}</h2>
+                    <div class="pd-badges">
+                        <span class="pd-badge status-${intern.status}">${statusLabel}</span>
+                    </div>
+                </div>
+                <div class="pd-body">
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-building"></i> Company Details</h4>
+                        <div class="pd-info-grid">
+                            <div class="pd-info-item">
+                                <span class="pd-label">Company</span>
+                                <span class="pd-value">${intern.companyName || 'N/A'}</span>
+                            </div>
+                            <div class="pd-info-item">
+                                <span class="pd-label">Position</span>
+                                <span class="pd-value">${intern.position || 'N/A'}</span>
+                            </div>
+                            <div class="pd-info-item">
+                                <span class="pd-label">Duration</span>
+                                <span class="pd-value">${startStr} — ${endStr}</span>
+                            </div>
+                            ${intern.location ? `<div class="pd-info-item">
+                                <span class="pd-label">Location</span>
+                                <span class="pd-value">${intern.location}</span>
+                            </div>` : ''}
+                            ${intern.description ? `<div class="pd-info-item full">
+                                <span class="pd-label">Description</span>
+                                <p class="pd-value">${intern.description}</p>
+                            </div>` : ''}
+                            ${skillsList.length > 0 ? `<div class="pd-info-item full">
+                                <span class="pd-label">Skills</span>
+                                <div class="pd-tags">${skillsList.map(s => `<span class="pd-tag">${s}</span>`).join('')}</div>
+                            </div>` : ''}
+                        </div>
+                    </div>
+                    ${intern.files?.offerLetter?.fileUrl || intern.files?.joiningLetter?.fileUrl ? `
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-file-alt"></i> Documents</h4>
+                        <div class="pd-links">
+                            ${intern.files.offerLetter?.fileUrl ? `<a href="${intern.files.offerLetter.fileUrl}" target="_blank" class="pd-link document"><i class="fas fa-file-pdf"></i> Offer Letter</a>` : ''}
+                            ${intern.files.joiningLetter?.fileUrl ? `<a href="${intern.files.joiningLetter.fileUrl}" target="_blank" class="pd-link document"><i class="fas fa-file-pdf"></i> Joining Letter</a>` : ''}
+                        </div>
+                    </div>` : ''}
+                    ${intern.rejectionReason && intern.status === 'rejected' ? `
+                    <div class="pd-section" style="background:#fef2f2;border-color:#fecaca">
+                        <h4 class="pd-section-title" style="color:#b91c1c;border-color:#fecaca"><i class="fas fa-exclamation-circle"></i> Rejection Reason</h4>
+                        <p class="pd-value">${intern.rejectionReason}</p>
+                    </div>` : ''}
+                </div>
+                <div class="pd-footer">
+                    <span class="pd-meta">Added ${new Date(intern.createdAt).toLocaleDateString()}</span>
+                    <button class="btn btn-primary pd-close-btn">Close</button>
+                </div>
+            </div>`;
+
+        document.body.appendChild(modal);
+        modal.style.display = 'block';
+
+        const closeModal = () => modal.remove();
+        modal.querySelector('.pd-close').addEventListener('click', closeModal);
+        modal.querySelector('.pd-close-btn').addEventListener('click', closeModal);
+        modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    }).catch(error => {
+        console.error('Error loading internship:', error);
+        showNotification('Error loading internship details', 'error');
+    });
 }
 
 async function deleteProject(id) {
@@ -1395,236 +1789,251 @@ function viewProject(id) {
     showProjectDetails(id);
 }
 
-function editProject(id) {
-    UI.toast('Edit project functionality - Coming soon!', 'info');
+let editingProjectId = null;
+
+async function editProject(id) {
+    try {
+        const response = await api.getProject(id);
+        const project = response.data;
+
+        editingProjectId = id;
+
+        // Change modal title and button
+        const modal = document.getElementById('addProjectModal');
+        modal.querySelector('h3').textContent = 'Edit Project';
+        modal.querySelector('.form-actions .btn-primary').textContent = 'Update Project';
+
+        // Fill basic fields
+        document.getElementById('projectTitle').value = project.title || '';
+        document.getElementById('projectType').value = project.studentProjectType || '';
+        document.getElementById('projectDomain').value = project.domain || '';
+        document.getElementById('projectDescription').value = project.abstract || project.description || '';
+        document.getElementById('projectStatus').value = project.status || 'ongoing';
+
+        // Technologies
+        if (project.technicalDetails?.technologies?.length) {
+            document.getElementById('projectTechnologies').value = project.technicalDetails.technologies.join(', ');
+        }
+
+        // Dates
+        if (project.timeline?.startDate) {
+            document.getElementById('projectStartDate').value = project.timeline.startDate.substring(0, 10);
+        }
+        if (project.timeline?.expectedEndDate) {
+            document.getElementById('projectEndDate').value = project.timeline.expectedEndDate.substring(0, 10);
+        }
+
+        // URLs
+        if (project.technicalDetails?.githubUrl) document.getElementById('projectGithub').value = project.technicalDetails.githubUrl;
+        if (project.technicalDetails?.liveUrl) document.getElementById('projectLive').value = project.technicalDetails.liveUrl;
+        if (project.technicalDetails?.driveLink) document.getElementById('driveLink').value = project.technicalDetails.driveLink;
+        if (project.technicalDetails?.youtubeLink) document.getElementById('youtubeLink').value = project.technicalDetails.youtubeLink;
+        if (project.technicalDetails?.documentationUrl) document.getElementById('documentationUrl').value = project.technicalDetails.documentationUrl;
+
+        // Trigger project type change to show/hide sections
+        handleProjectTypeChange();
+
+        // Set mentor if exists
+        if (project.primaryMentor) {
+            await loadTeachersForMentor();
+            document.getElementById('teacherMentor').value = project.primaryMentor._id || project.primaryMentor;
+            // For personal projects, check the mentor checkbox
+            if (project.studentProjectType === 'personal') {
+                const checkbox = document.getElementById('hasTeacherMentor');
+                if (checkbox) {
+                    checkbox.checked = true;
+                    document.getElementById('mentorSection').style.display = 'block';
+                }
+            }
+        }
+
+        // Set team members (exclude the creator/leader)
+        if (project.teamMembers?.length > 1) {
+            await loadStudentsForTeam();
+            const teamRadio = document.querySelector('input[name="teamChoice"][value="team"]');
+            if (teamRadio) {
+                teamRadio.checked = true;
+                document.getElementById('teamMembersList').style.display = 'block';
+            }
+            selectedTeamMembers = project.teamMembers
+                .filter(m => m.role !== 'leader')
+                .map(m => ({
+                    id: m.user._id || m.user,
+                    name: m.user.name || 'Team Member',
+                    usn: m.user.usn || ''
+                }));
+            updateSelectedTeamMembersDisplay();
+            updateTeamSize();
+        }
+
+        modal.style.display = 'block';
+
+    } catch (error) {
+        console.error('Error loading project for edit:', error);
+        showNotification('Error loading project: ' + error.message, 'error');
+    }
 }
 
 async function showProjectDetails(projectId) {
     try {
         const response = await api.getProject(projectId);
         const project = response.data;
-        
-        // Create and show detailed project modal
+
+        const startDate = project.timeline?.startDate || project.startDate;
+        const expectedEnd = project.timeline?.expectedEndDate || project.expectedEndDate;
+        const actualEnd = project.timeline?.actualEndDate || project.actualEndDate;
+        const approvalLabel = (project.approvalStatus || 'pending').replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+
+        // Build links array
+        const links = [];
+        if (project.technicalDetails?.githubUrl) links.push(`<a href="${project.technicalDetails.githubUrl}" target="_blank" class="pd-link github"><i class="fab fa-github"></i> GitHub</a>`);
+        if (project.technicalDetails?.liveUrl) links.push(`<a href="${project.technicalDetails.liveUrl}" target="_blank" class="pd-link demo"><i class="fas fa-external-link-alt"></i> Live Demo</a>`);
+        if (project.technicalDetails?.driveLink) links.push(`<a href="${project.technicalDetails.driveLink}" target="_blank" class="pd-link drive"><i class="fab fa-google-drive"></i> Drive</a>`);
+        if (project.technicalDetails?.youtubeLink) links.push(`<a href="${project.technicalDetails.youtubeLink}" target="_blank" class="pd-link youtube"><i class="fab fa-youtube"></i> YouTube</a>`);
+        if (project.technicalDetails?.documentationUrl) links.push(`<a href="${project.technicalDetails.documentationUrl}" target="_blank" class="pd-link docs"><i class="fas fa-book"></i> Docs</a>`);
+
+        // Build file items from outcomes
+        const fileItems = (project.outcomes || []).flatMap(o =>
+            (o.evidenceFiles || []).map(f =>
+                `<a href="${f.fileUrl}" target="_blank" class="pd-link document"><i class="fas fa-file-${getFileIcon(f.fileName)}"></i> ${f.fileName}</a>`
+            )
+        );
+
         const modal = document.createElement('div');
-        modal.className = 'modal project-details-modal';
+        modal.className = 'modal pd-modal';
         modal.innerHTML = `
-            <div class="modal-content large">
-                <span class="close">&times;</span>
-                <div class="project-details-header">
-                    <h2>${project.title}</h2>
-                    <div class="project-status-badges">
-                        <span class="project-type-badge ${project.studentProjectType}">${project.studentProjectType.toUpperCase()}</span>
-                        <span class="project-status status-${project.approvalStatus}">${(project.approvalStatus || 'pending').replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}</span>
+            <div class="pd-dialog">
+                <button class="pd-close" title="Close">&times;</button>
+
+                <!-- Header -->
+                <div class="pd-header">
+                    <h2 class="pd-title">${project.title}</h2>
+                    <div class="pd-badges">
+                        <span class="pd-badge type-${project.studentProjectType}">${(project.studentProjectType || 'project').toUpperCase()}</span>
+                        <span class="pd-badge status-${project.approvalStatus}">${approvalLabel}</span>
                     </div>
                 </div>
-                
-                <div class="project-details-content">
-                    <div class="details-section">
-                        <h4>Project Information</h4>
-                        <div class="info-grid">
-                            <div class="info-item">
-                                <label>Domain:</label>
-                                <span>${project.domain}</span>
+
+                <!-- Body -->
+                <div class="pd-body">
+
+                    <!-- Info section -->
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-info-circle"></i> Project Information</h4>
+                        <div class="pd-info-grid">
+                            <div class="pd-info-item">
+                                <span class="pd-label">Domain</span>
+                                <span class="pd-value">${project.domain}</span>
+                            </div>
+                            <div class="pd-info-item">
+                                <span class="pd-label">Status</span>
+                                <span class="pd-value">${project.status || 'ongoing'}</span>
                             </div>
                             ${project.abstract ? `
-                                <div class="info-item full-width">
-                                    <label>Description:</label>
-                                    <p>${project.abstract}</p>
-                                </div>
-                            ` : ''}
+                            <div class="pd-info-item full">
+                                <span class="pd-label">Description</span>
+                                <p class="pd-value">${project.abstract}</p>
+                            </div>` : ''}
                             ${project.technicalDetails?.technologies?.length > 0 ? `
-                                <div class="info-item full-width">
-                                    <label>Technologies:</label>
-                                    <div class="tech-tags">
-                                        ${project.technicalDetails.technologies.map(tech => `<span class="tech-tag">${tech}</span>`).join('')}
-                                    </div>
-                                </div>
-                            ` : ''}
+                            <div class="pd-info-item full">
+                                <span class="pd-label">Technologies</span>
+                                <div class="pd-tags">${project.technicalDetails.technologies.map(t => `<span class="pd-tag">${t}</span>`).join('')}</div>
+                            </div>` : ''}
                         </div>
                     </div>
-                    
+
+                    <!-- Team -->
                     ${project.teamMembers?.length > 0 ? `
-                        <div class="details-section">
-                            <h4>Team Members</h4>
-                            <div class="team-grid">
-                                ${project.teamMembers.map(member => `
-                                    <div class="team-member-detail ${member.role === 'leader' ? 'leader' : 'member'}">
-                                        <div class="member-info">
-                                            <h5>${member.user.name}</h5>
-                                            <span class="role">${member.role === 'leader' ? 'Team Leader' : 'Member'}</span>
-                                            ${member.user.usn ? `<span class="usn">${member.user.usn}</span>` : ''}
-                                            <span class="email">${member.user.email}</span>
-                                        </div>
-                                    </div>
-                                `).join('')}
-                            </div>
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-users"></i> Team Members</h4>
+                        <div class="pd-team-grid">
+                            ${project.teamMembers.map(m => `
+                            <div class="pd-team-card ${m.role === 'leader' ? 'leader' : ''}">
+                                <div class="pd-team-avatar"><i class="fas fa-user${m.role === 'leader' ? '-shield' : ''}"></i></div>
+                                <div class="pd-team-info">
+                                    <strong>${m.user.name}</strong>
+                                    <span class="pd-team-role">${m.role === 'leader' ? 'Team Leader' : 'Member'}</span>
+                                    ${m.user.usn ? `<span class="pd-team-sub">${m.user.usn}</span>` : ''}
+                                    <span class="pd-team-sub">${m.user.email}</span>
+                                </div>
+                            </div>`).join('')}
                         </div>
-                    ` : ''}
-                    
+                    </div>` : ''}
+
+                    <!-- Mentor -->
                     ${project.primaryMentor ? `
-                        <div class="details-section">
-                            <h4>Project Mentor</h4>
-                            <div class="mentor-detail">
-                                <h5>${project.primaryMentor.name}</h5>
-                                <span class="designation">${project.primaryMentor.designation?.title || 'Teacher'}</span>
-                                <span class="email">${project.primaryMentor.email}</span>
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-chalkboard-teacher"></i> Mentor</h4>
+                        <div class="pd-mentor-card">
+                            <div class="pd-team-avatar mentor"><i class="fas fa-user-tie"></i></div>
+                            <div class="pd-team-info">
+                                <strong>${project.primaryMentor.name}</strong>
+                                <span class="pd-team-role">${project.primaryMentor.designation?.title || 'Teacher'}</span>
+                                <span class="pd-team-sub">${project.primaryMentor.email}</span>
                             </div>
                         </div>
-                    ` : ''}
-                    
-                    <div class="details-section">
-                        <h4>Timeline & Progress</h4>
-                        <div class="timeline-detail">
-                            <div class="timeline-row">
-                                <i class="fas fa-play-circle"></i>
-                                <span>Started: ${new Date(project.startDate).toLocaleDateString()}</span>
-                            </div>
-                            ${project.expectedEndDate ? `
-                                <div class="timeline-row">
-                                    <i class="fas fa-flag-checkered"></i>
-                                    <span>Expected End: ${new Date(project.expectedEndDate).toLocaleDateString()}</span>
-                                </div>
-                            ` : ''}
-                            ${project.actualEndDate ? `
-                                <div class="timeline-row completed">
-                                    <i class="fas fa-check-circle"></i>
-                                    <span>Completed: ${new Date(project.actualEndDate).toLocaleDateString()}</span>
-                                </div>
-                            ` : ''}
+                    </div>` : ''}
+
+                    <!-- Timeline -->
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-clock"></i> Timeline</h4>
+                        <div class="pd-timeline">
+                            ${startDate ? `<div class="pd-tl-item"><i class="fas fa-play-circle"></i> <span>Started: ${new Date(startDate).toLocaleDateString()}</span></div>` : ''}
+                            ${expectedEnd ? `<div class="pd-tl-item"><i class="fas fa-flag-checkered"></i> <span>Expected: ${new Date(expectedEnd).toLocaleDateString()}</span></div>` : ''}
+                            ${actualEnd ? `<div class="pd-tl-item done"><i class="fas fa-check-circle"></i> <span>Completed: ${new Date(actualEnd).toLocaleDateString()}</span></div>` : ''}
                         </div>
                         ${project.progress ? `
-                            <div class="progress-detail">
-                                <label>Progress: ${project.progress.percentage || 0}%</label>
-                                <div class="progress-bar large">
-                                    <div class="progress-fill" style="width: ${project.progress.percentage || 0}%"></div>
-                                </div>
-                            </div>
-                        ` : ''}
+                        <div class="pd-progress">
+                            <span class="pd-progress-label">Progress: ${project.progress.percentage || 0}%</span>
+                            <div class="pd-progress-bar"><div class="pd-progress-fill" style="width:${project.progress.percentage || 0}%"></div></div>
+                        </div>` : ''}
                     </div>
-                    
+
+                    <!-- Budget -->
                     ${project.budget && project.budget.totalRequested > 0 ? `
-                        <div class="details-section">
-                            <h4>Budget Request</h4>
-                            <div class="budget-display">
-                                <div class="budget-summary">
-                                    <div class="budget-item">
-                                        <label>Requested Amount:</label>
-                                        <span class="budget-amount">₹${project.budget.totalRequested.toLocaleString()}</span>
-                                    </div>
-                                    <div class="budget-item">
-                                        <label>Approved Amount:</label>
-                                        <span class="budget-amount ${project.budget.totalApproved > 0 ? 'approved' : 'pending'}">
-                                            ₹${project.budget.totalApproved.toLocaleString()}
-                                        </span>
-                                    </div>
-                                    <div class="budget-item">
-                                        <label>Status:</label>
-                                        <span class="budget-status ${project.budget.totalApproved > 0 ? 'approved' : 'pending'}">
-                                            ${project.budget.totalApproved > 0 ? 'Approved' : 'Pending Review'}
-                                        </span>
-                                    </div>
-                                </div>
-                                
-                                ${project.budget.categories?.length > 0 ? `
-                                    <div class="budget-breakdown">
-                                        <h5>Budget Breakdown:</h5>
-                                        ${project.budget.categories.map(category => `
-                                            <div class="budget-category">
-                                                <span class="category-name">${category.category.charAt(0).toUpperCase() + category.category.slice(1)}</span>
-                                                <span class="category-amount">₹${category.requested.toLocaleString()}</span>
-                                                <p class="category-description">${category.description}</p>
-                                            </div>
-                                        `).join('')}
-                                    </div>
-                                ` : ''}
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-wallet"></i> Budget</h4>
+                        <div class="pd-budget-grid">
+                            <div class="pd-budget-card">
+                                <span class="pd-budget-amount">&#8377;${project.budget.totalRequested.toLocaleString()}</span>
+                                <span class="pd-budget-label">Requested</span>
+                            </div>
+                            <div class="pd-budget-card">
+                                <span class="pd-budget-amount">&#8377;${project.budget.totalApproved.toLocaleString()}</span>
+                                <span class="pd-budget-label">Approved</span>
+                            </div>
+                            <div class="pd-budget-card">
+                                <span class="pd-badge status-${project.budget.totalApproved > 0 ? 'approved' : 'pending-approval'}">${project.budget.totalApproved > 0 ? 'Approved' : 'Pending'}</span>
+                                <span class="pd-budget-label">Status</span>
                             </div>
                         </div>
-                    ` : ''}
-                    
-                    ${project.outcomes?.length > 0 || project.technicalDetails?.githubUrl || project.technicalDetails?.liveUrl ? `
-                        <div class="details-section">
-                            <h4>Project Files & Links</h4>
-                            <div class="files-grid">
-                                ${project.technicalDetails?.githubUrl ? `
-                                    <div class="file-item">
-                                        <a href="${project.technicalDetails.githubUrl}" target="_blank" class="file-link github">
-                                            <i class="fab fa-github"></i> GitHub Repository
-                                        </a>
-                                    </div>
-                                ` : ''}
-                                ${project.technicalDetails?.liveUrl ? `
-                                    <div class="file-item">
-                                        <a href="${project.technicalDetails.liveUrl}" target="_blank" class="file-link demo">
-                                            <i class="fas fa-external-link-alt"></i> Live Demo
-                                        </a>
-                                    </div>
-                                ` : ''}
-                                ${project.technicalDetails?.driveLink ? `
-                                    <div class="file-item">
-                                        <a href="${project.technicalDetails.driveLink}" target="_blank" class="file-link drive">
-                                            <i class="fab fa-google-drive"></i> Google Drive
-                                        </a>
-                                    </div>
-                                ` : ''}
-                                ${project.technicalDetails?.youtubeLink ? `
-                                    <div class="file-item">
-                                        <a href="${project.technicalDetails.youtubeLink}" target="_blank" class="file-link youtube">
-                                            <i class="fab fa-youtube"></i> YouTube Demo
-                                        </a>
-                                    </div>
-                                ` : ''}
-                                ${project.technicalDetails?.documentationUrl ? `
-                                    <div class="file-item">
-                                        <a href="${project.technicalDetails.documentationUrl}" target="_blank" class="file-link docs">
-                                            <i class="fas fa-book"></i> Documentation
-                                        </a>
-                                    </div>
-                                ` : ''}
-                                ${project.outcomes?.map(outcome => `
-                                    ${outcome.evidenceFiles?.map(file => `
-                                        <div class="file-item">
-                                            <a href="${file.fileUrl}" target="_blank" class="file-link document">
-                                                <i class="fas fa-file-${getFileIcon(file.fileName)}"></i> ${file.fileName}
-                                            </a>
-                                            <small class="file-info">
-                                                Uploaded: ${new Date(file.uploadDate).toLocaleDateString()}
-                                            </small>
-                                        </div>
-                                    `).join('') || ''}
-                                `).join('') || ''}
-                            </div>
-                        </div>
-                    ` : ''}
+                    </div>` : ''}
+
+                    <!-- Links & Files -->
+                    ${links.length > 0 || fileItems.length > 0 ? `
+                    <div class="pd-section">
+                        <h4 class="pd-section-title"><i class="fas fa-link"></i> Links & Files</h4>
+                        <div class="pd-links">${[...links, ...fileItems].join('')}</div>
+                    </div>` : ''}
                 </div>
-                
-                <div class="modal-actions">
-                    <button class="btn btn-secondary close-modal">Close</button>
+
+                <!-- Footer -->
+                <div class="pd-footer">
+                    <span class="pd-meta">Created ${new Date(project.createdAt).toLocaleDateString()}</span>
+                    <button class="btn btn-primary pd-close-btn">Close</button>
                 </div>
             </div>
         `;
-        
+
         document.body.appendChild(modal);
         modal.style.display = 'block';
-        
-        // Add event listeners for modal close
-        const closeBtn = modal.querySelector('.close');
-        const closeModalBtn = modal.querySelector('.close-modal');
-        
-        closeBtn.addEventListener('click', function() {
-            modal.remove();
-        });
-        
-        closeModalBtn.addEventListener('click', function() {
-            modal.remove();
-        });
-        
-        // Close modal when clicking outside
-        modal.addEventListener('click', function(e) {
-            if (e.target === modal) {
-                modal.remove();
-            }
-        });
-        
+
+        // Close handlers
+        const closeModal = () => modal.remove();
+        modal.querySelector('.pd-close').addEventListener('click', closeModal);
+        modal.querySelector('.pd-close-btn').addEventListener('click', closeModal);
+        modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
     } catch (error) {
         console.error('Error loading project details:', error);
         showNotification('Error loading project details: ' + error.message, 'error');
@@ -1726,59 +2135,57 @@ async function loadMyEventParticipations() {
             return;
         }
         
-        document.getElementById('myEventsList').innerHTML = allEvents.map(event => `
-            <div class="event-item ${event.eventSource}-event">
-                <div class="event-source-badge">
-                    <span class="badge badge-${event.eventSource}">${event.eventSource === 'external' ? 'External' : 'College'}</span>
+        document.getElementById('myEventsList').innerHTML = allEvents.map(event => {
+            const statusLabel = event.hasApprovalStatus
+                ? (event.status || 'pending').charAt(0).toUpperCase() + (event.status || 'pending').slice(1)
+                : (event.participationStatus || 'registered').charAt(0).toUpperCase() + (event.participationStatus || 'registered').slice(1);
+            const statusClass = event.hasApprovalStatus ? event.status : event.participationStatus;
+            const achievementLabel = event.outcome?.achievement ? event.outcome.achievement.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : '';
+            const canDelete = event.eventSource === 'external' && (event.status === 'pending' || event.status === 'rejected');
+            const descTrunc = event.description ? (event.description.length > 130 ? event.description.substring(0, 130) + '...' : event.description) : '';
+
+            return `
+            <div class="se-card">
+                <div class="se-card-top">
+                    <span class="se-badge se-src-${event.eventSource}">${event.eventSource === 'external' ? 'External' : 'College'}</span>
+                    <span class="se-badge se-status-${statusClass}">${statusLabel}</span>
                 </div>
-                <h5>${event.displayTitle}</h5>
-                
-                ${event.hasApprovalStatus ? 
-                    `<p><strong>Approval Status:</strong> <span class="status-${event.status}">${event.status.charAt(0).toUpperCase() + event.status.slice(1)}</span></p>` :
-                    `<p><strong>Participation:</strong> <span class="status-${event.participationStatus}">${event.participationStatus.charAt(0).toUpperCase() + event.participationStatus.slice(1)}</span></p>`
-                }
-                
-                <p><strong>Type:</strong> ${event.displayType}</p>
-                <p><strong>Date:</strong> ${event.displayDate}</p>
-                <p><strong>Location:</strong> ${event.displayLocation}</p>
-                <p><strong>Organizer:</strong> ${event.displayOrganizer}</p>
-                
-                ${event.eventSource === 'external' ? `
-                    ${event.durationDays ? `<p><strong>Duration:</strong> ${event.durationDays} day(s)</p>` : ''}
-                    ${event.outcome?.achievement ? `<p><strong>Achievement:</strong> ${event.outcome.achievement.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}</p>` : ''}
-                    ${event.outcome?.rank ? `<p><strong>Rank:</strong> ${event.outcome.rank}</p>` : ''}
-                ` : `
-                    ${event.role ? `<p><strong>Role:</strong> ${event.role}</p>` : ''}
-                    ${event.attendance ? `<p><strong>Attendance:</strong> ${event.attendance}</p>` : ''}
-                `}
-                
-                ${event.description ? `<p><strong>Description:</strong> ${event.description}</p>` : ''}
-                ${event.rejectionReason && event.status === 'rejected' ? `<p class="rejection-reason"><strong>Rejection Reason:</strong> ${event.rejectionReason}</p>` : ''}
-                
-                <div class="event-actions">
-                    ${event.eventSource === 'external' && (event.status === 'pending' || event.status === 'rejected') ? 
-                        `<button data-action="delete" data-event-id="${event._id}" class="btn-delete event-participation-delete">Delete</button>` : ''
-                    }
-                    ${event.eventSource === 'college' ? 
-                        `<button data-action="view" data-event-id="${event._id}" class="btn btn-info college-event-view">View Details</button>` : ''
-                    }
+
+                <h4 class="se-card-title">${event.displayTitle}</h4>
+
+                <div class="se-card-grid">
+                    <div class="se-field"><i class="fas fa-tag"></i> ${event.displayType}</div>
+                    <div class="se-field"><i class="fas fa-calendar-alt"></i> ${event.displayDate}</div>
+                    <div class="se-field"><i class="fas fa-map-marker-alt"></i> ${event.displayLocation}</div>
+                    <div class="se-field"><i class="fas fa-building"></i> ${event.displayOrganizer}</div>
+                    ${event.durationDays ? `<div class="se-field"><i class="fas fa-hourglass-half"></i> ${event.durationDays} day(s)</div>` : ''}
+                    ${event.participationType ? `<div class="se-field"><i class="fas fa-user${event.participationType === 'team' ? 's' : ''}"></i> ${event.participationType === 'team' ? 'Team' : 'Individual'}</div>` : ''}
                 </div>
-            </div>
-        `).join('');
-        
-        // Add event listeners for event participation actions
-        document.querySelectorAll('.event-participation-delete').forEach(button => {
-            button.addEventListener('click', function() {
-                const eventId = this.dataset.eventId;
-                deleteEventParticipation(eventId);
-            });
+
+                ${achievementLabel ? `
+                <div class="se-achievement">
+                    <i class="fas fa-trophy"></i> ${achievementLabel}${event.outcome?.rank ? ` — Rank #${event.outcome.rank}` : ''}
+                </div>` : ''}
+
+                ${descTrunc ? `<p class="se-desc">${descTrunc}</p>` : ''}
+
+                ${event.rejectionReason && event.status === 'rejected' ? `
+                <div class="se-rejection"><i class="fas fa-exclamation-circle"></i> ${event.rejectionReason}</div>` : ''}
+
+                ${canDelete || event.eventSource === 'external' ? `
+                <div class="se-actions">
+                    ${canDelete ? `<button data-event-id="${event._id}" class="btn btn-edit event-participation-edit"><i class="fas fa-edit"></i> Edit</button>` : ''}
+                    ${canDelete ? `<button data-event-id="${event._id}" class="btn btn-delete event-participation-delete"><i class="fas fa-trash"></i> Delete</button>` : ''}
+                </div>` : ''}
+            </div>`;
+        }).join('');
+
+        // Event listeners
+        document.querySelectorAll('.event-participation-edit').forEach(btn => {
+            btn.addEventListener('click', function() { editEventParticipation(this.dataset.eventId); });
         });
-        
-        document.querySelectorAll('.college-event-view').forEach(button => {
-            button.addEventListener('click', function() {
-                const eventId = this.dataset.eventId;
-                viewCollegeEventDetails(eventId);
-            });
+        document.querySelectorAll('.event-participation-delete').forEach(btn => {
+            btn.addEventListener('click', function() { deleteEventParticipation(this.dataset.eventId); });
         });
         
     } catch (error) {
@@ -1800,9 +2207,49 @@ async function deleteEventParticipation(id) {
     }
 }
 
+let editingEventParticipationId = null;
+
+async function editEventParticipation(id) {
+    try {
+        const response = await api.request(`/event-participations/${id}`);
+        const ep = response.data;
+
+        editingEventParticipationId = id;
+
+        const modal = document.getElementById('addEventModal');
+        modal.querySelector('h3').textContent = 'Edit Event Participation';
+        modal.querySelector('.form-actions .btn-primary').textContent = 'Update Participation';
+
+        // Fill fields
+        document.getElementById('eventName').value = ep.eventName || '';
+        document.getElementById('eventType').value = ep.eventType || '';
+        document.getElementById('organizerName').value = ep.organizer?.name || '';
+        document.getElementById('participationType').value = ep.participationType || '';
+        document.getElementById('eventStartDate').value = ep.startDate ? ep.startDate.substring(0, 10) : '';
+        document.getElementById('eventEndDate').value = ep.endDate ? ep.endDate.substring(0, 10) : '';
+        document.getElementById('durationDays').value = ep.durationDays || 1;
+        document.getElementById('eventLocation').value = ep.location?.venue || '';
+        document.getElementById('eventDescription').value = ep.description || '';
+        document.getElementById('eventAchievement').value = ep.outcome?.achievement || '';
+        document.getElementById('eventRank').value = ep.outcome?.rank || '';
+
+        // Show team section if team
+        if (ep.participationType === 'team') {
+            document.getElementById('teamDetailsSection').style.display = 'block';
+            document.getElementById('teamName').value = ep.teamDetails?.teamName || '';
+            document.getElementById('teamSize').value = ep.teamDetails?.teamSize || '';
+            document.getElementById('teamRole').value = ep.teamDetails?.teamRole || '';
+        }
+
+        modal.style.display = 'block';
+    } catch (error) {
+        console.error('Error loading event participation:', error);
+        showNotification('Error loading event: ' + error.message, 'error');
+    }
+}
+
 function registerForEvent(eventId) {
     UI.toast('Event registration functionality will be implemented when teacher system is ready!', 'info');
-    // TODO: Implement when teacher/event management is ready
 }
 
 function viewCollegeEventDetails(eventId) {

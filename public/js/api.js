@@ -372,14 +372,22 @@ class API {
         });
     }
 
+    async updateProject(id, projectData) {
+        return this.request(`/projects/${id}`, {
+            method: 'PUT',
+            body: projectData
+        });
+    }
+
     async getDepartmentProjects(params = {}) {
         const queryString = new URLSearchParams(params).toString();
         return this.request(`/projects/department/all${queryString ? '?' + queryString : ''}`);
     }
 
-    async approveProject(projectId) {
+    async approveProject(projectId, data = {}) {
         return this.request(`/projects/${projectId}/approve`, {
-            method: 'PUT'
+            method: 'PUT',
+            body: data
         });
     }
 
